@@ -20,3 +20,9 @@ services:
       # The Vercel site's origin, e.g. https://headwind.vercel.app (no trailing slash).
       - key: CORS_ALLOWED_ORIGINS
         sync: false
+      # The Cloudflare Worker in open-meteo-proxy/ and its token. Render's outbound IPs are
+      # shared, and Open-Meteo counts its free limits per IP, so forecasts go through the Worker.
+      - key: OPEN_METEO_PROXY_URL
+        sync: false
+      - key: OPEN_METEO_PROXY_TOKEN
+        sync: false

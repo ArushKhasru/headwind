@@ -12,6 +12,7 @@ Headwind is a React and Django truck-routing assessment. A dispatcher compares r
 ## Where changes belong
 
 - `server/config/` contains Django settings and root URLs. `server/trips/` owns the API. Its `clients/` modules talk to TomTom and Open-Meteo. Its `services/` modules sample checkpoints, calculate risk, and rank routes.
+- `open-meteo-proxy/worker.js` is a Cloudflare Worker that forwards forecast requests to Open-Meteo. Production uses it because Open-Meteo counts free limits per IP and Render's outbound IPs are shared.
 - `web/` contains the React, TypeScript, Vite, and Material UI app. Run npm commands there. Keep `web/package.json` and `web/package-lock.json` together in Git.
 - The backend owns risk thresholds and recommendations. The frontend displays the API result. A missing forecast can leave a checkpoint unrated, while a known No Travel condition still blocks that stretch. Preserve that distinction on the map and in route summaries.
 - Keep test runs independent of provider credentials. For an endpoint integration test, exercise Django and the planner together and fake the outbound provider HTTP calls.

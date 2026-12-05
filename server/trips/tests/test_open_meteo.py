@@ -116,6 +116,45 @@ def test_http_errors(status, expected):
 
 
 @responses.activate
+def test_a_refusal_logs_the_reason_open_meteo_gives(caplog):
+    responses.get(FORECAST_URL, status=429, json={"error": True, "reason": "Daily API request limit exceeded."})
+
+    with pytest.raises(WeatherError):
+        fetch_forecasts([(40.0, -100.0)])
+
+    assert "(429): Daily API request limit exceeded." in caplog.text
+
+
+# --- the Cloudflare Worker proxy (settings.OPEN_METEO_PROXY_URL) ----------
+
+PROXY_URL = "https://headwind-weather.example.workers.dev/"
+
+
+@responses.activate
+def test_a_configured_proxy_gets_the_request_and_its_token(settings):
+    settings.OPEN_METEO_PROXY_URL = PROXY_URL
+    settings.OPEN_METEO_PROXY_TOKEN = "proxy-token"
+    responses.add_callback(responses.GET, PROXY_URL, callback=respond_per_location)
+
+    fetch_forecasts([(32.8, -96.8), (39.7, -105.0)])
+
+    request = responses.calls[0].request
+    assert request.url.startswith(PROXY_URL + "?")
+    assert query_of(responses.calls[0])["latitude"] == "32.8,39.7"
+    assert request.headers["Authorization"] == "Bearer proxy-token"
+
+
+@responses.activate
+def test_open_meteo_itself_never_receives_the_proxy_token(settings):
+    settings.OPEN_METEO_PROXY_TOKEN = "proxy-token"
+    responses.get(FORECAST_URL, json=location_json())
+
+    fetch_forecasts([(40.0, -100.0)])
+
+    assert "Authorization" not in responses.calls[0].request.headers
+
+
+@responses.activate
 def test_wrong_number_of_locations_is_an_error():
     responses.get(FORECAST_URL, json=[location_json()])
     with pytest.raises(WeatherError):
