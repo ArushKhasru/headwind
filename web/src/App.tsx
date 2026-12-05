@@ -154,7 +154,7 @@ export default function App() {
                 <Box>
                   <Typography sx={{ fontWeight: 600 }}>{trip.origin.label} to {trip.destination.label}</Typography>
                   <Typography sx={{ fontSize: 13, color: railSoft }}>
-                    {formatDeparture(trip.departure)} · {trip.load_lb.toLocaleString('en-US')} lb · every {trip.interval_miles} mi
+                    {formatDeparture(trip.departure)} · {trip.load_lb.toLocaleString('en-US')} lb · every {plan?.interval_miles ?? trip.interval_miles} mi
                   </Typography>
                 </Box>
                 {plan && <Button size="small" variant="outlined" onClick={() => setEditing(true)}>Edit trip</Button>}
