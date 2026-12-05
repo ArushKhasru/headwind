@@ -30,3 +30,5 @@ Thumbs.db
 # Impeccable runtime files
 .impeccable/decision-payload.json
 .impeccable
+/package-lock.json
+/package.json
