@@ -115,30 +115,30 @@ def _parse_route(route: dict) -> RouteOption:
 def calculate_truck_routes(
     locations: Sequence[LatLon],
     *,
-    depart_at: datetime,
+    depart_at: datetime | None,
     load_lb: float,
     max_alternatives: int = 2,
 ) -> list[RouteOption]:
     """
     Fastest truck route through `locations` (origin, optional via points, destination)
     plus up to `max_alternatives` alternatives. TomTom may return fewer than asked.
+    `depart_at=None` means "now" (TomTom's default).
     """
-    if depart_at.tzinfo is None:
-        raise ValueError("depart_at must be timezone-aware.")
+    params = {
+        "travelMode": "truck",
+        "vehicleCommercial": "true",
+        "vehicleWeight": round((TRUCK_TARE_LB + load_lb) * KG_PER_LB),
+        "routeType": "fastest",
+        "traffic": "true",
+        "maxAlternatives": max_alternatives,
+    }
+    if depart_at is not None:
+        if depart_at.tzinfo is None:
+            raise ValueError("depart_at must be timezone-aware.")
+        params["departAt"] = depart_at.isoformat(timespec="seconds")
 
     path = ":".join(f"{lat:.6f},{lon:.6f}" for lat, lon in locations)
-    data = _get(
-        f"{BASE_URL}/routing/1/calculateRoute/{path}/json",
-        {
-            "travelMode": "truck",
-            "vehicleCommercial": "true",
-            "vehicleWeight": round((TRUCK_TARE_LB + load_lb) * KG_PER_LB),
-            "routeType": "fastest",
-            "traffic": "true",
-            "departAt": depart_at.isoformat(timespec="seconds"),
-            "maxAlternatives": max_alternatives,
-        },
-    )
+    data = _get(f"{BASE_URL}/routing/1/calculateRoute/{path}/json", params)
     routes = [_parse_route(route) for route in data.get("routes", [])]
     if not routes:
         raise NoRouteFound("No truck route connects these places.")

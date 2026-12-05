@@ -44,6 +44,16 @@ def test_requests_truck_routes_with_gross_weight_and_departure():
 
 
 @responses.activate
+def test_no_departure_means_now():
+    responses.get(
+        url=f"{ROUTE_URL_PREFIX}32.776700,-96.797000:39.739200,-104.990300/json",
+        json={"routes": [route_json(1_260_000, 47_000, [[DALLAS, DENVER]])]},
+    )
+    calculate_truck_routes([DALLAS, DENVER], depart_at=None, load_lb=0)
+    assert "departAt" not in query_of(responses.calls[0])
+
+
+@responses.activate
 def test_parses_every_route_and_joins_legs():
     via = (36.0, -101.0)
     responses.get(
