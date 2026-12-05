@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "django.middleware.gzip.GZipMiddleware",  # first, so it compresses the final response (plans are ~110 KB -> ~16 KB)
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",  # must run before CommonMiddleware
     "django.middleware.common.CommonMiddleware",

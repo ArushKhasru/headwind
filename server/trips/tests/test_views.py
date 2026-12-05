@@ -96,6 +96,14 @@ def test_plan_reports_api_failures_with_their_status(client, monkeypatch):
     assert response.json() == {"detail": "No truck route connects these places."}
 
 
+def test_plan_responses_are_gzipped_when_the_browser_accepts_it(client, monkeypatch):
+    monkeypatch.setattr(views, "get_trip_plan", lambda trip: {"routes": [{"geometry": [[-96.8, 32.7]] * 200}]})
+
+    response = client.post(reverse("plan-trip"), valid_body(), format="json", HTTP_ACCEPT_ENCODING="gzip")
+
+    assert response["Content-Encoding"] == "gzip"
+
+
 def test_plan_only_accepts_post(client):
     assert client.get(reverse("plan-trip")).status_code == 405
 
