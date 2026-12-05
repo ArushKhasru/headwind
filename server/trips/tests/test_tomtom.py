@@ -6,7 +6,12 @@ import requests
 import responses
 
 from trips.clients import tomtom
-from trips.clients.tomtom import NoRouteFound, TomTomError, calculate_truck_routes, search_places
+from trips.clients.tomtom import (
+    NoRouteFound,
+    TomTomError,
+    calculate_truck_routes,
+    search_places,
+)
 
 DALLAS = (32.7767, -96.7970)
 DENVER = (39.7392, -104.9903)
@@ -41,6 +46,16 @@ def test_requests_truck_routes_with_gross_weight_and_departure():
     assert query["departAt"] == "2026-12-05T12:00:00+00:00"
     assert query["maxAlternatives"] == "2"
     assert query["key"] == "test-key"
+
+
+@responses.activate
+def test_no_departure_means_now():
+    responses.get(
+        url=f"{ROUTE_URL_PREFIX}32.776700,-96.797000:39.739200,-104.990300/json",
+        json={"routes": [route_json(1_260_000, 47_000, [[DALLAS, DENVER]])]},
+    )
+    calculate_truck_routes([DALLAS, DENVER], depart_at=None, load_lb=0)
+    assert "departAt" not in query_of(responses.calls[0])
 
 
 @responses.activate

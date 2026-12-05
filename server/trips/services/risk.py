@@ -26,9 +26,9 @@ Edge values the table leaves ambiguous are resolved like this:
 from __future__ import annotations
 
 import operator
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Callable
 
 
 class RiskLevel(IntEnum):

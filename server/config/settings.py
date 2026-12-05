@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "django.middleware.gzip.GZipMiddleware",  # first, so it compresses the final response (plans are ~110 KB -> ~16 KB)
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",  # must run before CommonMiddleware
     "django.middleware.common.CommonMiddleware",
@@ -126,6 +127,12 @@ REST_FRAMEWORK = {
         if DEBUG
         else ["rest_framework.renderers.JSONRenderer"]
     ),
+    # Per-IP limits that keep the free TomTom / Open-Meteo quotas safe on a public demo.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "plan": os.environ.get("THROTTLE_PLAN", "60/hour"),
+        "places": os.environ.get("THROTTLE_PLACES", "60/minute"),
+    },
 }
 
 

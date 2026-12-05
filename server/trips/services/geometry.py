@@ -13,6 +13,7 @@ from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 LatLon = tuple[float, float]
 
@@ -33,7 +34,7 @@ def haversine_miles(a: LatLon, b: LatLon) -> float:
 def cumulative_miles(points: Sequence[LatLon]) -> list[float]:
     """Distance from the start to each point, following the polyline."""
     totals = [0.0]
-    for previous, current in zip(points, points[1:]):
+    for previous, current in pairwise(points):
         totals.append(totals[-1] + haversine_miles(previous, current))
     return totals
 
@@ -79,6 +80,51 @@ def sample_checkpoints(points: Sequence[LatLon], interval_miles: float) -> list[
         lat, lon = _point_at_mile(points, totals, mile)
         checkpoints.append(Checkpoint(index=index, mile=mile, lat=lat, lon=lon, fraction=mile / length))
     return checkpoints
+
+
+def simplify_polyline(points: Sequence[LatLon], tolerance_degrees: float = 0.0003) -> list[LatLon]:
+    """
+    Douglas-Peucker simplification for drawing the route on a map.
+
+    Drops points that lie within `tolerance_degrees` (0.0003 deg is about 30 m)
+    of the line between the points kept around them. Only the response is
+    simplified; checkpoints are always sampled from the full polyline.
+    Longitude is scaled by cos(latitude) so distances are roughly even.
+    """
+    n = len(points)
+    if n < 3:
+        return list(points)
+
+    lon_scale = math.cos(math.radians(sum(lat for lat, _ in points) / n))
+    xs = [lon * lon_scale for _, lon in points]
+    ys = [lat for lat, _ in points]
+    tolerance_sq = tolerance_degrees * tolerance_degrees
+
+    keep = [False] * n
+    keep[0] = keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        start, end = stack.pop()
+        ax, ay, bx, by = xs[start], ys[start], xs[end], ys[end]
+        dx, dy = bx - ax, by - ay
+        length_sq = dx * dx + dy * dy
+        farthest, farthest_sq = -1, tolerance_sq
+        for i in range(start + 1, end):
+            px, py = xs[i] - ax, ys[i] - ay
+            if length_sq == 0:
+                dist_sq = px * px + py * py
+            else:
+                t = (px * dx + py * dy) / length_sq
+                t = 0.0 if t < 0 else 1.0 if t > 1 else t
+                ex, ey = px - t * dx, py - t * dy
+                dist_sq = ex * ex + ey * ey
+            if dist_sq > farthest_sq:
+                farthest, farthest_sq = i, dist_sq
+        if farthest != -1:
+            keep[farthest] = True
+            stack.append((start, farthest))
+            stack.append((farthest, end))
+    return [point for point, kept in zip(points, keep) if kept]
 
 
 def estimate_eta(departure: datetime, route_seconds: float, fraction: float) -> datetime:

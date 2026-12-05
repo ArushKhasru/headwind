@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-only-key")
 
-from .settings import *  # noqa: E402,F403
+from .settings import *
 
 CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
 TOMTOM_API_KEY = "test-key"
