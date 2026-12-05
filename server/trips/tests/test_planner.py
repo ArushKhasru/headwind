@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 from django.utils import timezone
@@ -16,7 +17,7 @@ DESTINATION = (36.5, -100.0)  # ~104 miles north
 def path(*waypoints, steps=40):
     """Straight segments through the waypoints."""
     points = [waypoints[0]]
-    for (lat_a, lon_a), (lat_b, lon_b) in zip(waypoints, waypoints[1:]):
+    for (lat_a, lon_a), (lat_b, lon_b) in pairwise(waypoints):
         points += [(lat_a + (lat_b - lat_a) * i / steps, lon_a + (lon_b - lon_a) * i / steps) for i in range(1, steps + 1)]
     return points
 

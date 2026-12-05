@@ -6,7 +6,12 @@ import requests
 import responses
 
 from trips.clients import tomtom
-from trips.clients.tomtom import NoRouteFound, TomTomError, calculate_truck_routes, search_places
+from trips.clients.tomtom import (
+    NoRouteFound,
+    TomTomError,
+    calculate_truck_routes,
+    search_places,
+)
 
 DALLAS = (32.7767, -96.7970)
 DENVER = (39.7392, -104.9903)

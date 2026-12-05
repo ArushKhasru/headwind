@@ -19,7 +19,14 @@ from django.utils import timezone
 from ..clients import open_meteo, tomtom
 from ..clients.open_meteo import grid_point
 from ..clients.tomtom import RouteOption, TomTomError
-from .geometry import Checkpoint, LatLon, estimate_eta, haversine_miles, sample_checkpoints, simplify_polyline
+from .geometry import (
+    Checkpoint,
+    LatLon,
+    estimate_eta,
+    haversine_miles,
+    sample_checkpoints,
+    simplify_polyline,
+)
 from .heatmap import HOURS, corridor_grid, hourly_risk
 from .ranking import RouteCandidate, format_duration, recommend, summarize_route
 from .risk import RiskLevel, classify_checkpoint

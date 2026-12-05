@@ -13,6 +13,7 @@ from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 LatLon = tuple[float, float]
 
@@ -33,7 +34,7 @@ def haversine_miles(a: LatLon, b: LatLon) -> float:
 def cumulative_miles(points: Sequence[LatLon]) -> list[float]:
     """Distance from the start to each point, following the polyline."""
     totals = [0.0]
-    for previous, current in zip(points, points[1:]):
+    for previous, current in pairwise(points):
         totals.append(totals[-1] + haversine_miles(previous, current))
     return totals
 
