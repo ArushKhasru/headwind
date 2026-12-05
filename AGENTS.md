@@ -24,8 +24,12 @@ Headwind is a React and Django truck-routing assessment. A dispatcher compares r
 | `server/` | Lint Python | `pipenv run ruff check .` |
 | `server/` | Check Django settings and URLs with isolated test settings | `pipenv run python manage.py check --settings=config.test_settings` |
 | `server/` | Run the backend tests | `pipenv run python -m pytest -q` |
-| `web/` | Install locked frontend dependencies | `npm ci` |
+| `web/` | Install locked frontend dependencies (Node 24) | `npm ci` |
 | `web/` | Lint the frontend | `npm run lint` |
+| `web/` | Run the frontend tests | `npm test` |
 | `web/` | Type-check and build for production | `npm run build` |
 
-For a CI failure, check the steps in `.github/workflows/backend-tests.yml`. Its Django system check uses the normal settings with debug disabled.
+For a CI failure, check the steps in the matching workflow:
+
+- `.github/workflows/backend-tests.yml` runs the `server/` checks. Its Django system check uses the normal settings with debug disabled.
+- `.github/workflows/frontend-ci.yml` runs the `web/` checks on Node 24: `npm ci`, lint, tests, then build.
