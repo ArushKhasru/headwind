@@ -22,6 +22,7 @@ def location_json(wind=10.0, hours=3):
             "wind_speed_10m": [wind] * hours,
             "wind_gusts_10m": [wind + 10] * hours,
             "rain": [0.0] * hours,
+            "showers": [0.0] * hours,
             "snowfall": [0.0] * hours,
         }
     }
@@ -50,10 +51,20 @@ def test_requests_units_and_variables_the_risk_rules_need():
     query = query_of(responses.calls[0])
     assert query["latitude"] == "32.8,39.7"
     assert query["longitude"] == "-96.8,-105.0"
-    assert query["hourly"] == "wind_speed_10m,wind_gusts_10m,rain,snowfall"
+    assert query["hourly"] == "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall"
     assert query["wind_speed_unit"] == "mph"
     assert query["precipitation_unit"] == "inch"
     assert query["timeformat"] == "unixtime"
+
+
+@responses.activate
+def test_rain_includes_showers_and_preserves_missing_measurements():
+    location = location_json(hours=4)
+    location["hourly"].update(rain=[0, 0.09, None, 0.1], showers=[0.6, 0.01, 0.5, None], snowfall=[1.0] * 4)
+    responses.get(FORECAST_URL, json=location)
+    forecast = fetch_forecasts([(40, -100)])[(40, -100)]
+    assert forecast.rain_in == [0.6, 0.1, None, None]
+    assert forecast.snow_in == [1.0] * 4
 
 
 @responses.activate

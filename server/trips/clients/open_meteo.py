@@ -18,6 +18,7 @@ from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 import requests
 from django.core.cache import cache
@@ -27,7 +28,7 @@ from . import ExternalServiceError
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = (5, 20)
 FORECAST_DAYS = 10  # departure up to 7 days out + a multi-day trip
-HOURLY_VARIABLES = ("wind_speed_10m", "wind_gusts_10m", "rain", "snowfall")
+HOURLY_VARIABLES = ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
 BATCH_SIZE = 100  # locations per request; keeps the URL a sensible length
 MAX_PARALLEL_REQUESTS = 4
 CACHE_SECONDS = 30 * 60  # forecasts update about hourly
@@ -82,16 +83,22 @@ def grid_point(lat: float, lon: float) -> LatLon:
 
 
 def _cache_key(point: LatLon) -> str:
-    return f"open-meteo:v1:{point[0]:.1f}:{point[1]:.1f}"
+    return f"open-meteo:v2:{point[0]:.1f}:{point[1]:.1f}"
 
 
 def _parse(location: dict) -> HourlyForecast:
     hourly = location["hourly"]
+    # Both components are hourly liquid precipitation. Snowfall is scored separately.
+    # Use the reported decimal amounts so 0.09 + 0.01 reaches the 0.10 risk threshold.
+    rain = [
+        float(Decimal(str(steady)) + Decimal(str(showers))) if steady is not None and showers is not None else None
+        for steady, showers in zip(hourly["rain"], hourly["showers"], strict=True)
+    ]
     return HourlyForecast(
         times=hourly["time"],
         wind_mph=hourly["wind_speed_10m"],
         gust_mph=hourly["wind_gusts_10m"],
-        rain_in=hourly["rain"],
+        rain_in=rain,
         snow_in=hourly["snowfall"],
     )
 
