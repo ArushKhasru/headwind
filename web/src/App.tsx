@@ -1,19 +1,22 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import { ThemeProvider } from '@mui/material/styles'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import type { Place, Plan } from './api/types'
+import type { Place, Plan, PlanRequest } from './api/types'
 import { CheckpointList } from './components/CheckpointList'
 import type { SelectedCheckpoint } from './components/MapView'
 import { Recommendation } from './components/Recommendation'
 import { RouteTable } from './components/RouteTable'
 import { TrainGraph } from './components/TrainGraph'
-import { TripForm, type TripDefaults } from './components/TripForm'
+import { TripForm } from './components/TripForm'
 import { useTripPlan } from './hooks/useTripPlan'
-import { hoursBetween } from './lib/format'
-import { ink, railRule, railSoft, railText, railTheme, rule } from './theme'
+import { formatDeparture, hoursBetween } from './lib/format'
+import { ink, railRule, railSoft, railText, railTheme, rule, theme } from './theme'
 
 interface SamplePlan extends Plan {
+  interval_miles: PlanRequest['interval_miles']
   sample: {
     origin: string
     destination: string
@@ -32,13 +35,14 @@ const loadSample = import.meta.env.DEV
 // MapLibre is most of the JavaScript; load it after the form and rail are on screen.
 const MapView = lazy(() => import('./components/MapView').then((m) => ({ default: m.MapView })))
 
-const EMPTY_DEFAULTS: TripDefaults = { origin: null, destination: null }
-
 export default function App() {
   const { state, submit, show } = useTripPlan()
-  const plan = state.status === 'success' ? state.plan : null
+  const [trip, setTrip] = useState<PlanRequest | null>(null)
+  const [editing, setEditing] = useState(false)
+  const result = state.status === 'success' ? state.plan : null
+  const plan = editing ? null : result
+  const mobile = useMediaQuery(theme.breakpoints.down('md'))
 
-  const [defaults, setDefaults] = useState<TripDefaults>(EMPTY_DEFAULTS)
   const [sample, setSample] = useState<SamplePlan['sample'] | null>(null)
   const [routeId, setRouteId] = useState<string | null>(null)
   const [hour, setHour] = useState(0)
@@ -46,9 +50,9 @@ export default function App() {
 
   // A new plan resets the view: recommended route selected, cursor at departure.
   const [viewFor, setViewFor] = useState<Plan | null>(null)
-  if (plan !== viewFor) {
-    setViewFor(plan)
-    setRouteId(plan ? (plan.recommendation.route_id ?? plan.routes[0]?.id ?? null) : null)
+  if (result !== viewFor) {
+    setViewFor(result)
+    setRouteId(result ? (result.recommendation.route_id ?? result.routes[0]?.id ?? null) : null)
     setHour(0)
     setCheckpoint(null)
   }
@@ -58,10 +62,12 @@ export default function App() {
     if (!loadSample || !name) return
     loadSample(name).then((data) => {
       const place = (label: string, [lat, lon]: [number, number]): Place => ({ label, lat, lon })
-      setDefaults({
+      setTrip({
         origin: place(data.sample.origin, data.sample.origin_point),
         destination: place(data.sample.destination, data.sample.destination_point),
-        loadLb: data.load_lb,
+        load_lb: data.load_lb,
+        departure: data.departure,
+        interval_miles: data.interval_miles,
       })
       setSample(data.sample)
       show(data)
@@ -84,11 +90,20 @@ export default function App() {
   }, [])
 
   const selectedRoute = plan?.routes.find((r) => r.id === routeId) ?? null
-  const checkpointList = selectedRoute && (
+  const planTrip = (request: PlanRequest) => {
+    setTrip(request)
+    setEditing(false)
+    setSample(null)
+    void submit(request)
+  }
+  const checkpointList = selectedRoute && plan && (
     <CheckpointList
       route={selectedRoute}
+      departure={plan.departure}
+      inline={mobile && checkpoint?.source === 'list'}
       selectedIndex={checkpoint?.routeId === selectedRoute.id ? checkpoint.index : null}
-      onSelect={(index) => selectCheckpoint({ routeId: selectedRoute.id, index })}
+      onSelect={(index) => selectCheckpoint({ routeId: selectedRoute.id, index, source: 'list' })}
+      onClose={() => selectCheckpoint(null)}
     />
   )
 
@@ -134,11 +149,25 @@ export default function App() {
           )}
 
           <Box component="section" aria-label="Trip">
-            <TripForm key={`${defaults.origin?.label}-${defaults.destination?.label}`} defaults={defaults} busy={state.status === 'loading'} onSubmit={submit} />
+            {trip && (plan || state.status === 'loading') ? (
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'start', gap: 1 }}>
+                <Box>
+                  <Typography sx={{ fontWeight: 600 }}>{trip.origin.label} to {trip.destination.label}</Typography>
+                  <Typography sx={{ fontSize: 13, color: railSoft }}>
+                    {formatDeparture(trip.departure)} · {trip.load_lb.toLocaleString('en-US')} lb · every {trip.interval_miles} mi
+                  </Typography>
+                </Box>
+                {plan && <Button size="small" variant="outlined" onClick={() => setEditing(true)}>Edit trip</Button>}
+              </Box>
+            ) : (
+              <TripForm trip={trip} onCancel={editing ? () => setEditing(false) : undefined} onSubmit={planTrip} />
+            )}
           </Box>
 
           <Box component="section" aria-label="Recommendation" aria-live="polite">
-            <Recommendation state={state} />
+            {editing
+              ? <Typography sx={{ fontSize: 14, color: railSoft }}>Plan routes again to see the forecast for your changes.</Typography>
+              : <Recommendation state={state} />}
           </Box>
 
           {plan && (
@@ -147,8 +176,8 @@ export default function App() {
             </Box>
           )}
 
-          {checkpointList && (
-            <Box component="section" aria-label="Checkpoints" sx={{ display: { xs: 'none', md: 'block' } }}>
+          {!mobile && checkpointList && (
+            <Box component="section" aria-label="Checkpoints">
               {checkpointList}
             </Box>
           )}
@@ -158,6 +187,7 @@ export default function App() {
       <Box component="main" aria-label="Map" sx={{ position: 'relative', minHeight: 0 }}>
         <Suspense fallback={<Box sx={{ position: 'absolute', inset: 0, bgcolor: '#e4eaef' }} aria-label="Loading map" />}>
           <MapView
+            mobile={mobile}
             plan={plan}
             hour={hour}
             selectedRouteId={routeId}
@@ -168,13 +198,13 @@ export default function App() {
         </Suspense>
       </Box>
 
-      <Box component="section" aria-label="Hour by hour" sx={{ bgcolor: '#fff', borderTop: `1px solid ${rule}`, px: { xs: 2, md: 3 }, pt: 2, pb: 1.5 }}>
-        <TrainGraph plan={plan} hour={hour} onHour={setHour} selectedRouteId={routeId} onSelectRoute={selectRoute} />
+      <Box component="section" aria-label="Hour by hour" sx={{ containerType: 'inline-size', bgcolor: '#fff', borderTop: `1px solid ${rule}`, px: { xs: 2, md: 3 }, pt: 2, pb: 1.5 }}>
+        <TrainGraph key={plan ? 'planned' : 'empty'} plan={plan} hour={hour} onHour={setHour} selectedRouteId={routeId} onSelectRoute={selectRoute} />
       </Box>
 
-      {checkpointList && (
+      {mobile && checkpointList && (
         <ThemeProvider theme={railTheme}>
-          <Box component="section" aria-label="Checkpoints" sx={{ display: { xs: 'block', md: 'none' }, bgcolor: ink, color: railText, px: 2, py: 2.5 }}>
+          <Box component="section" aria-label="Checkpoints" sx={{ bgcolor: ink, color: railText, px: 2, py: 2.5 }}>
             {checkpointList}
           </Box>
         </ThemeProvider>

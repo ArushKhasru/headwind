@@ -10,7 +10,6 @@ export function RouteChip({ route, selected }: { route: Pick<Route, 'id'>; selec
   return (
     <Box
       component="span"
-      aria-hidden="true"
       sx={{
         display: 'inline-grid',
         placeItems: 'center',
@@ -24,7 +23,7 @@ export function RouteChip({ route, selected }: { route: Pick<Route, 'id'>; selec
         bgcolor: selected ? routeBlue : '#4b5d6e',
       }}
     >
-      {route.id}
+      <span className="visually-hidden">Route </span>{route.id}
     </Box>
   )
 }
@@ -48,7 +47,10 @@ export function RouteTable(props: { plan: Plan; selectedId: string | null; onSel
     <Box>
       <Box
         component="table"
-        sx={{ width: '100%', borderCollapse: 'collapse', fontFamily: figureFont, fontWeight: 500, fontSize: 14, fontVariantNumeric: 'tabular-nums' }}
+        sx={{
+          width: '100%', borderCollapse: 'collapse', fontFamily: figureFont, fontWeight: 500, fontSize: 14, fontVariantNumeric: 'tabular-nums',
+          '@media (max-width: 359px)': { '& th, & td': { px: 0.25 } },
+        }}
       >
         <caption className="visually-hidden">Routes compared by risk miles, average risk and time. Select a row to show it on the map.</caption>
         <Box component="thead" sx={{ '& th': { fontWeight: 500, fontSize: 12, color: railSoft, lineHeight: 1.2, verticalAlign: 'bottom' } }}>

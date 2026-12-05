@@ -134,8 +134,10 @@ function Readout({ plan, hour, selectedId, onSelectRoute }: { plan: Plan; hour: 
   const time = addHours(plan.departure, hour)
   const zone = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(time).find((p) => p.type === 'timeZoneName')?.value
   return (
-    <Box sx={{ display: 'grid', alignContent: 'start', gap: 1 }}>
-      <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
+    <Box sx={{ display: 'grid', alignContent: 'start', gap: 1,
+      '@container (min-width: 440px) and (max-width: 759px)': { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
+    }}>
+      <Typography component="h3" sx={{ gridColumn: '1 / -1', fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>
         {formatClock(time)} <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', fontSize: 13 }}>{zone} · +{hour} h</Box>
       </Typography>
       {plan.routes.map((route) => {
@@ -149,6 +151,7 @@ function Readout({ plan, hour, selectedId, onSelectRoute }: { plan: Plan; hour: 
             component="button"
             type="button"
             onClick={() => onSelectRoute(route.id)}
+            aria-pressed={route.id === selectedId}
             sx={{
               all: 'unset',
               cursor: 'pointer',
@@ -230,7 +233,10 @@ export function TrainGraph(props: {
   const selectedRoute = plan?.routes.find((r) => r.id === props.selectedRouteId) ?? null
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 300px' }, gap: { xs: 2, md: 3 }, height: '100%' }}>
+    <Box sx={{
+      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2,
+      '@container (min-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 3 },
+    }}>
       <Box sx={{ minWidth: 0, display: 'grid', gridTemplateRows: 'auto auto auto', alignContent: 'start' }}>
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap', pl: `${M.left}px` }}>
           <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600 }}>
@@ -299,7 +305,7 @@ export function TrainGraph(props: {
                 </>
               ) : (
                 <text x={s.plotW / 2} y={s.plotH / 2} textAnchor="middle" fontSize={14} fill="#4c5d6d">
-                  Plan a trip to see where each truck meets the weather, hour by hour.
+                  Plan a trip to see the forecast.
                 </text>
               )}
             </g>

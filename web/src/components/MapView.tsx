@@ -34,9 +34,11 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 export interface SelectedCheckpoint {
   routeId: string
   index: number
+  source: 'map' | 'list'
 }
 
 export function MapView(props: {
+  mobile: boolean
   plan: Plan | null
   hour: number
   selectedRouteId: string | null
@@ -89,7 +91,7 @@ export function MapView(props: {
     if (feature.layer.id === 'checkpoints') {
       const { route, index } = feature.properties as { route: string; index: number }
       props.onSelectRoute(route)
-      props.onSelectCheckpoint({ routeId: route, index })
+      props.onSelectCheckpoint({ routeId: route, index, source: 'map' })
     } else if (feature.layer.id === 'route-hit') {
       props.onSelectRoute((feature.properties as { id: string }).id)
     }
@@ -98,6 +100,15 @@ export function MapView(props: {
   const focused = plan && props.checkpoint
     ? plan.routes.find((r) => r.id === props.checkpoint?.routeId)?.checkpoints.find((c) => c.index === props.checkpoint?.index)
     : undefined
+  const details = focused && props.checkpoint && plan && (
+    <CheckpointDetails
+      routeName={`Route ${props.checkpoint.routeId}`}
+      checkpoint={focused}
+      departure={plan.departure}
+      onClose={() => props.onSelectCheckpoint(null)}
+    />
+  )
+  const mobileDetails = props.mobile && props.checkpoint?.source === 'map' && details
 
   return (
     <Box sx={{ position: 'relative', height: '100%', minHeight: 320, bgcolor: paper }}>
@@ -211,7 +222,7 @@ export function MapView(props: {
                 </Marker>
               )
             })}
-            {focused && props.checkpoint && plan && (
+            {!props.mobile && focused && details && (
               <Popup
                 longitude={focused.lon}
                 latitude={focused.lat}
@@ -221,12 +232,7 @@ export function MapView(props: {
                 closeButton={false}
                 onClose={() => props.onSelectCheckpoint(null)}
               >
-                <CheckpointDetails
-                  routeName={`Route ${props.checkpoint.routeId}`}
-                  checkpoint={focused}
-                  departure={plan.departure}
-                  onClose={() => props.onSelectCheckpoint(null)}
-                />
+                {details}
               </Popup>
             )}
           </>
@@ -234,6 +240,15 @@ export function MapView(props: {
       </Map>
       )}
 
+      {mobileDetails && (
+        <Box component="section" aria-label="Checkpoint details" sx={{
+          position: 'absolute', bottom: 28, left: 12, right: 12, zIndex: 3,
+          maxHeight: 'calc(100% - 48px)', overflowY: 'auto', p: 1.5,
+          bgcolor: 'background.paper', border: `1px solid ${rule}`, borderRadius: '3px',
+        }}>
+          {mobileDetails}
+        </Box>
+      )}
       <Box
         sx={{
           position: 'absolute',
@@ -244,7 +259,7 @@ export function MapView(props: {
           borderRadius: '3px',
           px: 1.5,
           py: 1,
-          display: 'grid',
+          display: mobileDetails ? 'none' : 'grid',
           gap: 0.5,
           fontSize: 13,
         }}

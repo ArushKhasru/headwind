@@ -32,6 +32,14 @@ export function formatMiles(miles: number): string {
   return `${Math.round(miles).toLocaleString('en-US')} mi`
 }
 
+/** The entered or submitted departure in the viewer's time zone. */
+export function formatDeparture(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ' '
+  const zone = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(date).find((part) => part.type === 'timeZoneName')?.value
+  return `${formatDateTime(date)} ${zone ?? ''}`.trim()
+}
+
 /** Whole pounds, optionally written with US thousands separators. */
 export function parseLoadLb(input: string): number | null {
   const value = input.trim()
