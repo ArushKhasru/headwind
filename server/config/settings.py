@@ -85,6 +85,18 @@ DATABASES = {
 }
 
 
+# Cache: weather forecasts (30 min) and place searches (24 h).
+# In-process memory for now; production settings may swap the backend.
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "headwind",
+        "OPTIONS": {"MAX_ENTRIES": 5000},
+    }
+}
+
+
 # Internationalization
 
 LANGUAGE_CODE = "en-us"
