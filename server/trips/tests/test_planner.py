@@ -7,8 +7,20 @@ from django.utils import timezone
 from trips.clients.open_meteo import HourlyForecast, grid_point
 from trips.clients.tomtom import NoRouteFound, RouteOption
 from trips.services import planner
-from trips.services.geometry import cumulative_miles, haversine_miles
-from trips.services.planner import TripRequest, detour_points, get_trip_plan, plan_trip
+from trips.services.geometry import (
+    cumulative_miles,
+    haversine_miles,
+    sample_checkpoints,
+)
+from trips.services.planner import (
+    MAX_FORECAST_LOCATIONS,
+    TripRequest,
+    detour_points,
+    forecast_locations,
+    get_trip_plan,
+    plan_trip,
+    sample_within_budget,
+)
 
 ORIGIN = (35.0, -100.0)
 DESTINATION = (36.5, -100.0)  # ~104 miles north
@@ -137,6 +149,50 @@ def test_past_departure_asks_tomtom_for_now(monkeypatch, weather, trip):
     plan_trip(past_trip)
 
     assert tomtom.calls[0]["depart_at"] is None
+
+
+# --- forecast budget (Open-Meteo's per-minute limit) --------------------------
+
+
+def test_short_trips_keep_the_requested_interval():
+    interval, sampled = sample_within_budget([ROUTE_STRAIGHT], [], 10, budget=MAX_FORECAST_LOCATIONS)
+
+    assert interval == 10
+    assert [round(c.mile) for c in sampled[0]][:3] == [0, 10, 20]
+
+
+def test_a_trip_over_the_budget_is_checked_at_the_next_wider_interval():
+    at_10 = forecast_locations([sample_checkpoints(ROUTE_STRAIGHT.points, 10)], [])
+    at_25 = forecast_locations([sample_checkpoints(ROUTE_STRAIGHT.points, 25)], [])
+
+    interval, sampled = sample_within_budget([ROUTE_STRAIGHT], [], 10, budget=at_10 - 1)
+
+    assert interval == 25
+    assert forecast_locations(sampled, []) == at_25 < at_10
+
+
+def test_the_widest_interval_is_used_even_when_still_over_the_budget():
+    interval, _ = sample_within_budget([ROUTE_STRAIGHT], [], 10, budget=0)
+    assert interval == 50
+
+
+def test_heatmap_points_count_towards_the_budget():
+    checkpoints = [sample_checkpoints(ROUTE_STRAIGHT.points, 10)]
+    heat = [(30 + i * 0.1, -90.0) for i in range(20)]  # far from the route, so all new grid points
+
+    assert forecast_locations(checkpoints, heat) == forecast_locations(checkpoints, []) + 20
+
+
+def test_a_widened_plan_reports_the_interval_it_used(monkeypatch, weather, trip):
+    use_tomtom(monkeypatch, FakeTomTom([ROUTE_STRAIGHT, ROUTE_WEST, ROUTE_EAST]))
+    monkeypatch.setattr(planner, "MAX_FORECAST_LOCATIONS", 0)
+
+    plan = plan_trip(TripRequest(**{**trip.__dict__, "interval_miles": 10}))
+
+    assert plan["interval_miles"] == 50
+    assert [c["mile"] for c in plan["routes"][0]["checkpoints"]][:2] == [0, 50]
+    assert len(plan["warnings"]) == 1
+    assert plan["warnings"][0].startswith("Checked every 50 mi instead of 10 mi. At 10 mi this ")
 
 
 def test_same_route_compares_roads_not_just_length():

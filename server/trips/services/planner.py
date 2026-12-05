@@ -38,6 +38,10 @@ SAME_ROUTE_LENGTH_TOLERANCE = 0.05  # lengths more than 5% apart are always diff
 SAME_ROUTE_MILES = 2.0
 SAME_ROUTE_SHARE = 0.9
 PLAN_CACHE_SECONDS = 10 * 60
+# Open-Meteo's free tier allows 600 forecast locations a minute and counts each location in a
+# request. One plan stays under this, so a coast-to-coast trip never trips the limit on its own.
+MAX_FORECAST_LOCATIONS = 550
+WIDER_INTERVALS_MILES = (25, 50)  # what a trip over that budget is checked at instead, in order
 
 
 @dataclass(frozen=True)
@@ -159,10 +163,40 @@ def _checkpoint_payload(checkpoint: Checkpoint, eta: datetime, sample, risk) -> 
     }
 
 
+def forecast_locations(sampled: list[list[Checkpoint]], heat_points: list[LatLon]) -> int:
+    """How many distinct weather grid points a plan asks Open-Meteo for."""
+    cells = {grid_point(c.lat, c.lon) for checkpoints in sampled for c in checkpoints}
+    cells.update(grid_point(lat, lon) for lat, lon in heat_points)
+    return len(cells)
+
+
+def sample_within_budget(
+    routes: list[RouteOption], heat_points: list[LatLon], interval_miles: int, *, budget: int
+) -> tuple[int, list[list[Checkpoint]]]:
+    """
+    Checkpoints at the requested interval, or at the next wider one when the trip
+    would need more than `budget` forecast locations. Returns the interval used.
+    """
+    intervals = [interval_miles, *(wider for wider in WIDER_INTERVALS_MILES if wider > interval_miles)]
+    for interval in intervals:
+        sampled = [sample_checkpoints(route.points, interval) for route in routes]
+        if forecast_locations(sampled, heat_points) <= budget:
+            break
+    return interval, sampled
+
+
 def plan_trip(trip: TripRequest) -> dict:
     routes, warnings = find_routes(trip)
-    sampled = [sample_checkpoints(route.points, trip.interval_miles) for route, _ in routes]
     heat_points = corridor_grid([route.points for route, _ in routes])
+    interval, sampled = sample_within_budget(
+        [route for route, _ in routes], heat_points, trip.interval_miles, budget=MAX_FORECAST_LOCATIONS
+    )
+    if interval != trip.interval_miles:
+        longest = max(route.length_miles for route, _ in routes)
+        warnings.append(
+            f"Checked every {interval} mi instead of {trip.interval_miles} mi. At {trip.interval_miles} mi this "
+            f"{longest:,.0f}-mile trip needs more forecasts than the free weather service allows per minute."
+        )
 
     # One weather fetch for every checkpoint and heatmap point (deduplicated and cached inside).
     forecasts = open_meteo.fetch_forecasts([(c.lat, c.lon) for checkpoints in sampled for c in checkpoints] + heat_points)
@@ -212,7 +246,7 @@ def plan_trip(trip: TripRequest) -> dict:
     return {
         "departure": _iso(trip.departure),
         "load_lb": trip.load_lb,
-        "interval_miles": trip.interval_miles,
+        "interval_miles": interval,  # can be wider than requested: see sample_within_budget
         "levels": [level.label for level in RiskLevel],
         "recommendation": {
             "route_id": recommendation.route_id,
