@@ -9,6 +9,7 @@ djangorestframework = "*"
 django-cors-headers = "*"
 python-dotenv = "*"
 requests = "*"
+gunicorn = "*"
 
 [dev-packages]
 pytest = "*"

@@ -1,0 +1,22 @@
+# Render Blueprint for the Headwind API: in Render, New > Blueprint, then choose this repository.
+# Render asks for the values marked sync: false when the Blueprint is first applied.
+services:
+  - type: web
+    name: headwind-api
+    runtime: python
+    plan: free
+    rootDir: server
+    # Install exactly what Pipfile.lock pins (with hashes); gunicorn.conf.py configures the server.
+    buildCommand: pip install pipenv && pipenv requirements > requirements.txt && pip install -r requirements.txt
+    startCommand: gunicorn config.wsgi
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: TOMTOM_API_KEY
+        sync: false
+      # The Vercel site's origin, e.g. https://headwind.vercel.app (no trailing slash).
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
