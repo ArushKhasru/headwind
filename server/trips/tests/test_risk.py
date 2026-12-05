@@ -94,10 +94,18 @@ def test_load_rules(mph, load_lb, expected):
     assert classify_wind(mph, load_lb) == expected
 
 
-def test_missing_values_count_as_low():
-    risk = classify_checkpoint(wind_mph=None, rain_in_per_hr=None, snow_in_per_hr=None, load_lb=0)
-    assert risk.level == L
+@pytest.mark.parametrize("wind,rain,snow", [(None, None, None), (None, 0, 0), (40, None, 0), (0, 0, None)])
+def test_missing_measurement_leaves_checkpoint_unrated(wind, rain, snow):
+    risk = classify_checkpoint(wind_mph=wind, rain_in_per_hr=rain, snow_in_per_hr=snow, load_lb=0)
+    assert risk.level is None
     assert risk.drivers == []
+
+
+def test_known_no_travel_still_blocks_a_partially_observed_checkpoint():
+    risk = classify_checkpoint(wind_mph=50, rain_in_per_hr=None, snow_in_per_hr=0, load_lb=40_000)
+    assert risk.level == NT
+    assert risk.rain is None
+    assert risk.drivers == ["wind"]
 
 
 def test_checkpoint_takes_the_worst_condition():

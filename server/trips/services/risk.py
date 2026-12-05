@@ -75,16 +75,16 @@ HEAVY_LOAD_NO_TRAVEL_LB = 30_000  # Severe wind (45-54 mph) + more than this -> 
 HEAVY_LOAD_SEVERE_LB = 40_000  # High wind (35-44 mph) + more than this -> Severe
 
 
-def _classify(value: float | None, bands: tuple[Band, ...]) -> RiskLevel:
-    if value is None:  # weather APIs occasionally return null for a variable
-        return RiskLevel.LOW
+def _classify(value: float | None, bands: tuple[Band, ...]) -> RiskLevel | None:
+    if value is None:
+        return None
     for level, compare, threshold in bands:
         if compare(value, threshold):
             return level
     return RiskLevel.LOW
 
 
-def classify_wind(wind_mph: float | None, load_lb: float) -> RiskLevel:
+def classify_wind(wind_mph: float | None, load_lb: float) -> RiskLevel | None:
     level = _classify(wind_mph, WIND_BANDS_MPH)
     if level == RiskLevel.SEVERE and load_lb > HEAVY_LOAD_NO_TRAVEL_LB:
         return RiskLevel.NO_TRAVEL
@@ -93,26 +93,26 @@ def classify_wind(wind_mph: float | None, load_lb: float) -> RiskLevel:
     return level
 
 
-def classify_rain(rain_in_per_hr: float | None) -> RiskLevel:
+def classify_rain(rain_in_per_hr: float | None) -> RiskLevel | None:
     return _classify(rain_in_per_hr, RAIN_BANDS_IN_PER_HR)
 
 
-def classify_snow(snow_in_per_hr: float | None) -> RiskLevel:
+def classify_snow(snow_in_per_hr: float | None) -> RiskLevel | None:
     return _classify(snow_in_per_hr, SNOW_BANDS_IN_PER_HR)
 
 
 @dataclass(frozen=True)
 class CheckpointRisk:
-    level: RiskLevel
-    wind: RiskLevel
-    rain: RiskLevel
-    snow: RiskLevel
+    level: RiskLevel | None
+    wind: RiskLevel | None
+    rain: RiskLevel | None
+    snow: RiskLevel | None
     load_raised_wind: bool  # True when a load rule made the wind level worse
 
     @property
     def drivers(self) -> list[str]:
         """Which conditions produced the overall level (empty when Low)."""
-        if self.level == RiskLevel.LOW:
+        if self.level is None or self.level == RiskLevel.LOW:
             return []
         return [
             name
@@ -132,8 +132,15 @@ def classify_checkpoint(
     wind = classify_wind(wind_mph, load_lb)
     rain = classify_rain(rain_in_per_hr)
     snow = classify_snow(snow_in_per_hr)
+    # A missing measurement could raise the overall risk, unless it is already at the maximum.
+    if RiskLevel.NO_TRAVEL in (wind, rain, snow):
+        level = RiskLevel.NO_TRAVEL
+    elif wind is None or rain is None or snow is None:
+        level = None
+    else:
+        level = max(wind, rain, snow)
     return CheckpointRisk(
-        level=max(wind, rain, snow),
+        level=level,
         wind=wind,
         rain=rain,
         snow=snow,

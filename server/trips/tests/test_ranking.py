@@ -46,6 +46,10 @@ def test_summary_counts_miles_and_mile_weighted_average():
     assert summary.worst_level == S
 
 
+def test_unknown_checkpoint_prevents_whole_route_risk_summary():
+    assert summarize_route([0, 25, 50], [L, None, S]) is None
+
+
 def test_summary_rejects_mismatched_input():
     with pytest.raises(ValueError):
         summarize_route([0, 25], [L])
@@ -72,6 +76,16 @@ def test_each_rule_decides_only_when_earlier_rules_tie(winner, loser, decided_by
     assert result.decided_by == decided_by
 
 
+def test_short_no_travel_stretch_outranks_the_time_difference():
+    miles = [0, 100, 100.04]
+    blocked = RouteCandidate("A", "Route A", 7200, summarize_route(miles, [L, L, NT]))
+    clear = RouteCandidate("B", "Route B", 7260, summarize_route(miles, [L, L, L]))
+    result = recommend([blocked, clear])
+    assert result.route_id == "B"
+    assert result.decided_by == "no_travel_miles"
+    assert "0 mi vs <0.1 mi" in result.reason
+
+
 def test_float_noise_does_not_decide():
     # 50.0000001 vs 50.0 severe miles is a tie, so the faster route wins.
     slow = candidate("A", severe=50.0000001, hours=8)
@@ -96,6 +110,20 @@ def test_single_route():
     result = recommend([candidate("A")])
     assert result.route_id == "A"
     assert result.reason == "Only one route was found."
+
+
+def test_unrated_routes_do_not_hide_a_known_hazard_or_get_ranked():
+    result = recommend([candidate("A", no_travel=1)], unrated_count=1)
+    assert result.ranked_route_ids == ["A"]
+    assert not result.no_travel_on_every_route
+    assert "Every rated route has No Travel" in result.reason
+
+
+def test_no_rated_routes_means_no_recommendation():
+    result = recommend([], unrated_count=2)
+    assert result.route_id is None
+    assert result.ranked_route_ids == []
+    assert "forecast" in result.reason
 
 
 def test_warns_when_every_route_has_no_travel_miles():
