@@ -164,3 +164,24 @@ TRUST_CF_CONNECTING_IP = ON_RENDER
 # Third-party API keys
 
 TOMTOM_API_KEY = os.environ.get("TOMTOM_API_KEY", "")
+
+# Open-Meteo needs no key but counts its free limits per IP address, and hosts such as
+# Render share outbound IPs between customers. OPEN_METEO_PROXY_URL sends forecast requests
+# through the Cloudflare Worker in open-meteo-proxy/ instead; leave it empty to call
+# Open-Meteo directly.
+OPEN_METEO_PROXY_URL = os.environ.get("OPEN_METEO_PROXY_URL", "").strip()
+OPEN_METEO_PROXY_TOKEN = os.environ.get("OPEN_METEO_PROXY_TOKEN", "").strip()
+if OPEN_METEO_PROXY_URL and not OPEN_METEO_PROXY_TOKEN:
+    raise ImproperlyConfigured("OPEN_METEO_PROXY_TOKEN must be set when OPEN_METEO_PROXY_URL is.")
+
+
+# Logging: warnings from the API clients (for example why Open-Meteo refused a request)
+# go to stderr, which Render shows in the service's logs.
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "loggers": {"trips": {"handlers": ["console"], "level": "INFO"}},
+}

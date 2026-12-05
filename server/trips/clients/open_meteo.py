@@ -10,10 +10,15 @@ before each timestamp, so they read directly as inches per hour.
 Locations are rounded to 0.1 degrees (about 7 miles), close to the weather
 models' own grid spacing. Nearby checkpoints then share one forecast, and the
 cache is reused across routes and requests.
+
+In production the requests can go through a Cloudflare Worker instead
+(settings.OPEN_METEO_PROXY_URL), because Open-Meteo counts its free limits per
+IP and Render's outbound IPs are shared. See open-meteo-proxy/worker.js.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -21,9 +26,12 @@ from datetime import datetime
 from decimal import Decimal
 
 import requests
+from django.conf import settings
 from django.core.cache import cache
 
 from . import ExternalServiceError
+
+logger = logging.getLogger(__name__)
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = (5, 20)
@@ -103,7 +111,25 @@ def _parse(location: dict) -> HourlyForecast:
     )
 
 
+def _endpoint() -> tuple[str, dict[str, str]]:
+    """Open-Meteo itself, or the proxy from settings with its token. Open-Meteo never sees the token."""
+    if settings.OPEN_METEO_PROXY_URL:
+        return settings.OPEN_METEO_PROXY_URL, {"Authorization": f"Bearer {settings.OPEN_METEO_PROXY_TOKEN}"}
+    return FORECAST_URL, {}
+
+
+def _reason(response: requests.Response) -> str:
+    """Open-Meteo explains refusals in a JSON `reason` (e.g. which rate limit was hit)."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    reason = body.get("reason") if isinstance(body, dict) else None
+    return str(reason or response.text or "no reason given")[:200]
+
+
 def _fetch_batch(points: Sequence[LatLon]) -> dict[LatLon, HourlyForecast]:
+    url, headers = _endpoint()
     params = {
         "latitude": ",".join(f"{lat:.1f}" for lat, _ in points),
         "longitude": ",".join(f"{lon:.1f}" for _, lon in points),
@@ -115,12 +141,14 @@ def _fetch_batch(points: Sequence[LatLon]) -> dict[LatLon, HourlyForecast]:
         "forecast_days": FORECAST_DAYS,
     }
     try:
-        response = requests.get(FORECAST_URL, params=params, timeout=TIMEOUT_SECONDS)
+        response = requests.get(url, params=params, headers=headers, timeout=TIMEOUT_SECONDS)
     except requests.Timeout as exc:
         raise WeatherError("The weather service did not answer in time. Try again.", status=504) from exc
     except requests.RequestException as exc:
         raise WeatherError("Could not reach the weather service.") from exc
 
+    if not response.ok:
+        logger.warning("Forecast request for %d locations failed (%d): %s", len(points), response.status_code, _reason(response))
     if response.status_code == 429:
         raise WeatherError("The weather service's free limit is reached. Try again later.", status=503)
     if not response.ok:
