@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography'
 import { useState, type FormEvent } from 'react'
 import type { Place, PlanRequest } from '../api/types'
 import { usePlaceSearch } from '../hooks/usePlaceSearch'
-import { formatDateTime, localInputToIso, parseLoadLb, toLocalInputValue } from '../lib/format'
+import { formatDeparture, localInputToIso, parseLoadLb, toLocalInputValue } from '../lib/format'
 import { haversineMiles } from '../lib/geo'
 import { railRule, railSoft, routeBlue, routeBlueHover } from '../theme'
 import { SwapIcon } from './icons'
@@ -19,26 +19,13 @@ import { SwapIcon } from './icons'
 const MAX_DAYS_AHEAD = 7
 const INTERVALS = [10, 25, 50] as const
 
-export interface TripDefaults {
-  origin: Place | null
-  destination: Place | null
-  loadLb?: number
-}
-
-function departureReadout(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ' '
-  const zone = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(date).find((p) => p.type === 'timeZoneName')?.value
-  return `${formatDateTime(date)} ${zone ?? ''}`.trim()
-}
-
 function nextHalfHour(): Date {
   const date = new Date(Date.now() + 60 * 60_000)
   date.setMinutes(date.getMinutes() < 30 ? 30 : 60, 0, 0)
   return date
 }
 
-function PlaceField(props: { label: string; value: Place | null; onChange: (place: Place | null) => void; error?: string }) {
+function PlaceField(props: { label: string; value: Place | null; onChange: (place: Place | null) => void; error?: string; autoFocus?: boolean }) {
   const [input, setInput] = useState(props.value?.label ?? '')
   const { results, loading, error } = usePlaceSearch(input === props.value?.label ? '' : input)
   const options = props.value && input === props.value.label ? [props.value] : results
@@ -62,18 +49,19 @@ function PlaceField(props: { label: string; value: Place | null; onChange: (plac
       noOptionsText={input.trim().length < 3 ? 'Type at least 3 letters' : (error ?? 'No matching places in the US or Canada')}
       autoHighlight
       renderInput={(params) => (
-        <TextField {...params} label={props.label} size="small" error={Boolean(props.error)} helperText={props.error} />
+        <TextField {...params} label={props.label} autoFocus={props.autoFocus} size="small" error={Boolean(props.error)} helperText={props.error} />
       )}
     />
   )
 }
 
-export function TripForm(props: { defaults: TripDefaults; busy: boolean; onSubmit: (trip: PlanRequest) => void }) {
-  const [origin, setOrigin] = useState<Place | null>(props.defaults.origin)
-  const [destination, setDestination] = useState<Place | null>(props.defaults.destination)
-  const [departure, setDeparture] = useState(() => toLocalInputValue(nextHalfHour()))
-  const [load, setLoad] = useState(String(props.defaults.loadLb ?? 40_000))
-  const [intervalMiles, setIntervalMiles] = useState<(typeof INTERVALS)[number]>(25)
+export function TripForm(props: { trip: PlanRequest | null; onSubmit: (trip: PlanRequest) => void; onCancel?: () => void }) {
+  const { trip } = props
+  const [origin, setOrigin] = useState<Place | null>(trip?.origin ?? null)
+  const [destination, setDestination] = useState<Place | null>(trip?.destination ?? null)
+  const [departure, setDeparture] = useState(() => toLocalInputValue(trip ? new Date(trip.departure) : nextHalfHour()))
+  const [load, setLoad] = useState(String(trip?.load_lb ?? 40_000))
+  const [intervalMiles, setIntervalMiles] = useState<PlanRequest['interval_miles']>(trip?.interval_miles ?? 25)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [swapKey, setSwapKey] = useState(0)
 
@@ -117,7 +105,7 @@ export function TripForm(props: { defaults: TripDefaults; busy: boolean; onSubmi
     <Box component="form" noValidate onSubmit={submit} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 118px', gap: 1.5 }}>
       <Box sx={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr auto', gap: 1, alignItems: 'center' }}>
         <Box sx={{ display: 'grid', gap: 1.5 }}>
-          <PlaceField key={`o${swapKey}`} label="From" value={origin} onChange={setOrigin} error={errors.origin} />
+          <PlaceField key={`o${swapKey}`} label="From" value={origin} onChange={setOrigin} error={errors.origin} autoFocus={Boolean(props.onCancel) && swapKey === 0} />
           <PlaceField key={`d${swapKey}`} label="To" value={destination} onChange={setDestination} error={errors.destination} />
         </Box>
         <Tooltip title="Swap start and destination">
@@ -134,7 +122,7 @@ export function TripForm(props: { defaults: TripDefaults; busy: boolean; onSubmi
         value={departure}
         onChange={(e) => setDeparture(e.target.value)}
         error={Boolean(errors.departure)}
-        helperText={errors.departure ?? departureReadout(departure)}
+        helperText={errors.departure ?? formatDeparture(departure)}
         slotProps={{ inputLabel: { shrink: true } }}
         sx={{ '& input::-webkit-calendar-picker-indicator': { filter: 'invert(0.8)' } }}
       />
@@ -175,7 +163,6 @@ export function TripForm(props: { defaults: TripDefaults; busy: boolean; onSubmi
         type="submit"
         variant="contained"
         disableElevation
-        disabled={props.busy}
         sx={{
           gridColumn: '1 / -1',
           py: 1,
@@ -186,8 +173,9 @@ export function TripForm(props: { defaults: TripDefaults; busy: boolean; onSubmi
           '&.Mui-disabled': { bgcolor: railRule, color: railSoft },
         }}
       >
-        {props.busy ? 'Planning…' : 'Plan routes'}
+        Plan routes
       </Button>
+      {props.onCancel && <Button onClick={props.onCancel} sx={{ gridColumn: '1 / -1' }}>Cancel edits</Button>}
     </Box>
   )
 }
