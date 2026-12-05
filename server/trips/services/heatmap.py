@@ -106,6 +106,6 @@ def hourly_risk(
                 snow_in_per_hr=sample.snow_in_per_hr,
                 load_lb=load_lb,
             )
-            row.append(int(risk.level))
+            row.append(int(risk.level) if risk.level is not None else None)
         rows.append(row)
     return rows

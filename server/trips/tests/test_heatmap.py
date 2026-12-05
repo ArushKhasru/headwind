@@ -87,3 +87,9 @@ def test_hourly_risk_marks_missing_forecast_hours():
     rows = hourly_risk([(40.0, -100.0), (41.0, -100.0)], forecasts, start=START, load_lb=0, hours=5)
     assert rows[0] == [0, 0, 0, None, None]
     assert rows[1] == [None] * 5
+
+
+def test_hourly_risk_marks_missing_measurement_within_forecast():
+    point = (40.0, -100.0)
+    rows = hourly_risk([point], {point: forecast([10, None, 55])}, start=START, load_lb=0, hours=3)
+    assert rows == [[0, None, 4]]

@@ -137,7 +137,7 @@ def _checkpoint_payload(checkpoint: Checkpoint, eta: datetime, sample, risk) -> 
         "lat": round(checkpoint.lat, 5),
         "lon": round(checkpoint.lon, 5),
         "eta": _iso(eta),
-        "level": risk.level.label,
+        "level": risk.level.label if risk.level is not None else None,
         "drivers": risk.drivers,
         "load_raised_wind": risk.load_raised_wind,
         "weather": None
@@ -161,14 +161,12 @@ def plan_trip(trip: TripRequest) -> dict:
     forecasts = open_meteo.fetch_forecasts([(c.lat, c.lon) for checkpoints in sampled for c in checkpoints] + heat_points)
 
     route_payloads, candidates = [], []
-    missing_forecasts = 0
     for route_id, (route, source), checkpoints in zip(ROUTE_IDS, routes, sampled):
         checkpoint_payloads, levels = [], []
         for checkpoint in checkpoints:
             eta = estimate_eta(trip.departure, route.duration_seconds, checkpoint.fraction)
             forecast = forecasts.get(grid_point(checkpoint.lat, checkpoint.lon))
             sample = forecast.at(eta) if forecast else None
-            missing_forecasts += sample is None
             risk = classify_checkpoint(
                 wind_mph=sample.wind_mph if sample else None,
                 rain_in_per_hr=sample.rain_in_per_hr if sample else None,
@@ -179,7 +177,10 @@ def plan_trip(trip: TripRequest) -> dict:
             checkpoint_payloads.append(_checkpoint_payload(checkpoint, eta, sample, risk))
 
         summary = summarize_route([c.mile for c in checkpoints], levels)
-        candidates.append(RouteCandidate(route_id, f"Route {route_id}", route.duration_seconds, summary))
+        if summary is None:
+            warnings.append(f"Route {route_id} was excluded from ranking because checkpoint weather is incomplete.")
+        else:
+            candidates.append(RouteCandidate(route_id, f"Route {route_id}", route.duration_seconds, summary))
         route_payloads.append(
             {
                 "id": route_id,
@@ -191,7 +192,7 @@ def plan_trip(trip: TripRequest) -> dict:
                 "traffic_delay_seconds": route.traffic_delay_seconds,
                 "arrival": _iso(estimate_eta(trip.departure, route.duration_seconds, 1.0)),
                 "geometry": [[round(lon, 5), round(lat, 5)] for lat, lon in simplify_polyline(route.points)],
-                "risk": {
+                "risk": None if summary is None else {
                     "miles_by_level": {level.label: round(miles, 1) for level, miles in summary.miles_by_level.items()},
                     "average_risk": round(summary.average_risk, 2),
                     "worst_level": summary.worst_level.label,
@@ -200,10 +201,7 @@ def plan_trip(trip: TripRequest) -> dict:
             }
         )
 
-    if missing_forecasts:
-        warnings.append(f"{missing_forecasts} checkpoint(s) are beyond the forecast and were counted as Low.")
-
-    recommendation = recommend(candidates)
+    recommendation = recommend(candidates, unrated_count=len(route_payloads) - len(candidates))
     return {
         "departure": _iso(trip.departure),
         "load_lb": trip.load_lb,
@@ -242,7 +240,7 @@ def get_trip_plan(trip: TripRequest) -> dict:
             trip.interval_miles,
         ]
     )
-    cache_key = "plan:v1:" + hashlib.sha256(key_source.encode()).hexdigest()[:32]
+    cache_key = "plan:v2:" + hashlib.sha256(key_source.encode()).hexdigest()[:32]
     plan = cache.get(cache_key)
     if plan is None:
         plan = plan_trip(trip)

@@ -187,6 +187,39 @@ def test_checkpoints_carry_eta_weather_and_level(monkeypatch, weather, trip):
     assert checkpoints[0]["level"] == "low"
 
 
+def test_route_with_unrated_checkpoint_is_shown_but_excluded_from_ranking(monkeypatch, trip):
+    use_tomtom(monkeypatch, FakeTomTom([ROUTE_STRAIGHT, ROUTE_EAST, ROUTE_WEST]))
+
+    def forecasts_with_gaps(locations):
+        forecasts = fake_weather()(locations)
+        # Drop wind readings on the straight route's interior, away from the shared endpoints.
+        for (lat, lon), forecast in forecasts.items():
+            if 35.5 <= lat <= 36.0 and lon == -100.0:
+                forecast.wind_mph[:] = [None] * len(forecast.times)
+        return forecasts
+
+    monkeypatch.setattr(planner.open_meteo, "fetch_forecasts", forecasts_with_gaps)
+    plan = plan_trip(trip)
+    first = plan["routes"][0]
+    assert first["risk"] is None
+    assert any(c["level"] is None and c["weather"]["wind_mph"] is None for c in first["checkpoints"])
+    assert plan["recommendation"]["ranked_route_ids"] == ["B", "C"]
+    assert plan["recommendation"]["route_id"] == "B"
+    assert any("Route A was excluded" in warning for warning in plan["warnings"])
+
+
+def test_all_routes_without_forecasts_return_no_recommendation(monkeypatch, trip):
+    use_tomtom(monkeypatch, FakeTomTom([ROUTE_STRAIGHT, ROUTE_EAST, ROUTE_WEST]))
+    monkeypatch.setattr(planner.open_meteo, "fetch_forecasts", lambda locations: {})
+    plan = plan_trip(trip)
+    assert len(plan["routes"]) == 3
+    assert all(route["risk"] is None for route in plan["routes"])
+    assert all(c["level"] is None for route in plan["routes"] for c in route["checkpoints"])
+    assert plan["recommendation"]["route_id"] is None
+    assert plan["recommendation"]["ranked_route_ids"] == []
+    assert "forecast" in plan["recommendation"]["reason"]
+
+
 def test_route_payload_is_map_ready(monkeypatch, weather, trip):
     use_tomtom(monkeypatch, FakeTomTom([ROUTE_STRAIGHT, ROUTE_WEST, ROUTE_EAST]))
 
