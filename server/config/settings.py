@@ -36,6 +36,12 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
+# Render sets RENDER=true and RENDER_EXTERNAL_HOSTNAME (e.g. headwind-api.onrender.com) on its services.
+# Its health checks use that hostname; its port detector calls localhost, which the default above keeps.
+ON_RENDER = env_bool("RENDER")
+if render_host := os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip():
+    ALLOWED_HOSTS.append(render_host)
+
 
 # Application definition
 # The API has no users, admin pages or sessions, so only what DRF needs is installed.
@@ -74,6 +80,22 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+
+
+# HTTPS. Render ends TLS at its edge, redirects http:// to https:// itself, and tells
+# Django the original scheme in X-Forwarded-Proto. Only trust that header behind Render.
+
+if ON_RENDER:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG:
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "86400"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
+    SILENCED_SYSTEM_CHECKS = [
+        "security.W008",  # SECURE_SSL_REDIRECT: the host redirects to HTTPS, so health checks stay plain HTTP
+        "security.W021",  # SECURE_HSTS_PRELOAD: only a domain we own could go on the preload list
+    ]
 
 
 # Database: only Django's own tables live here; trip plans are not stored.
@@ -128,12 +150,15 @@ REST_FRAMEWORK = {
         else ["rest_framework.renderers.JSONRenderer"]
     ),
     # Per-IP limits that keep the free TomTom / Open-Meteo quotas safe on a public demo.
-    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
+    "DEFAULT_THROTTLE_CLASSES": ["trips.throttling.ClientIPScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "plan": os.environ.get("THROTTLE_PLAN", "60/hour"),
         "places": os.environ.get("THROTTLE_PLACES", "60/minute"),
     },
 }
+
+# Which address the rate limits count by: see trips/throttling.py.
+TRUST_CF_CONNECTING_IP = ON_RENDER
 
 
 # Third-party API keys

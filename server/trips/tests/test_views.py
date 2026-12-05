@@ -147,12 +147,39 @@ def test_places_reports_api_failures(client, monkeypatch):
 # --- throttling -------------------------------------------------------------
 
 
-def test_plan_is_rate_limited_per_client(client, fake_plan, monkeypatch):
+def limit_plans(monkeypatch, rate):
     from rest_framework.throttling import ScopedRateThrottle
 
     # DRF reads the rates once at import, so patch the class attribute directly.
-    monkeypatch.setattr(ScopedRateThrottle, "THROTTLE_RATES", {**ScopedRateThrottle.THROTTLE_RATES, "plan": "2/hour"})
+    monkeypatch.setattr(ScopedRateThrottle, "THROTTLE_RATES", {**ScopedRateThrottle.THROTTLE_RATES, "plan": rate})
 
-    codes = [client.post(reverse("plan-trip"), valid_body(), format="json").status_code for _ in range(3)]
+
+def plan_status(client, **headers):
+    return client.post(reverse("plan-trip"), valid_body(), format="json", **headers).status_code
+
+
+def test_plan_is_rate_limited_per_client(client, fake_plan, monkeypatch):
+    limit_plans(monkeypatch, "2/hour")
+
+    codes = [plan_status(client) for _ in range(3)]
 
     assert codes == [200, 200, 429]
+
+
+def test_a_forged_forwarded_for_header_does_not_reset_the_limit(client, fake_plan, monkeypatch):
+    limit_plans(monkeypatch, "1/hour")
+
+    codes = [plan_status(client, HTTP_X_FORWARDED_FOR=f"203.0.113.{i}") for i in range(2)]
+
+    assert codes == [200, 429]
+
+
+def test_on_render_callers_are_counted_by_cloudflares_address(client, fake_plan, monkeypatch, settings):
+    settings.TRUST_CF_CONNECTING_IP = True
+    limit_plans(monkeypatch, "1/hour")
+
+    first = plan_status(client, HTTP_CF_CONNECTING_IP="198.51.100.1", HTTP_X_FORWARDED_FOR="203.0.113.1")
+    same_caller_new_forwarded_for = plan_status(client, HTTP_CF_CONNECTING_IP="198.51.100.1", HTTP_X_FORWARDED_FOR="203.0.113.2")
+    another_caller = plan_status(client, HTTP_CF_CONNECTING_IP="198.51.100.2")
+
+    assert (first, same_caller_new_forwarded_for, another_caller) == (200, 429, 200)

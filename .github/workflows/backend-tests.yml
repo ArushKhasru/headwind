@@ -33,10 +33,27 @@ jobs:
           pipenv sync --dev
       - name: Lint backend with Ruff
         run: pipenv run ruff check --output-format=github .
-      - name: Check Django settings and URLs
-        run: pipenv run python manage.py check
+      - name: Generate a throwaway secret key
+        run: |
+          key="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          echo "::add-mask::$key"
+          echo "DJANGO_SECRET_KEY=$key" >> "$GITHUB_ENV"
+      - name: Check Django settings for production
+        run: pipenv run python manage.py check --deploy --fail-level WARNING
         env:
           DJANGO_DEBUG: "0"
-          DJANGO_SECRET_KEY: ci-only-key
       - name: Run backend tests
         run: pipenv run python -m pytest -q
+      - name: Start gunicorn and call the health check
+        # The same start command as render.yaml, with gunicorn.conf.py.
+        run: |
+          pipenv run gunicorn config.wsgi --daemon --pid gunicorn.pid
+          ok=0
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/api/health/; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$(cat gunicorn.pid)"
+          test "$ok" = 1
+        env:
+          DJANGO_DEBUG: "0"
