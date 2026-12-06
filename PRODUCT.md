@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-React + Vite + TypeScript + MUI + MapLibre GL (`web/`), Django + Django REST Framework (`server/`). Frontend on Vercel, backend on Render. Routing and geocoding from TomTom (truck mode); weather from Open-Meteo.
+React + Vite + TypeScript + MUI + MapLibre GL (`web/`), Django + Django REST Framework (`server/`). Frontend on Vercel, backend on Render. Routing and geocoding from TomTom (truck mode); weather from Open-Meteo, reached in production through a Cloudflare Worker (`open-meteo-proxy/`) because Open-Meteo's free limits are per IP and Render's outbound IPs are shared.
 
 ## Users
 
@@ -36,6 +36,9 @@ Desk use before a trip; repeated planning across a shift. Map is the main canvas
 - Recommendation order: fewest No Travel miles, fewest Severe miles, fewest High miles, lowest average risk, shortest travel time.
 - Forecast data covers roughly the next 7 days; the heatmap slider covers 0–48 h from departure.
 - Free API tiers only. Backend free tier sleeps and cold-starts.
+- Open-Meteo's free tier allows 600 forecast locations a minute. When a plan would need more than 550, the backend checks every 25 mi (then 50 mi) instead of the requested interval and says so in a warning; the trip summary shows the interval actually used.
+- A missing forecast leaves a checkpoint Unrated; a route with an unrated checkpoint is shown but not ranked. A known No Travel value still makes the checkpoint No Travel.
+- After planning, the form collapses to a trip summary with "Edit trip", so the dispatcher can change one input and re-plan.
 - Assessment limit: 16 work hours over 4 days. Correctness and clarity over extra features.
 
 ## Brand Commitments
