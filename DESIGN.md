@@ -215,9 +215,9 @@ A cool slate-and-paper neutral field with one blue for selection and a five-step
 
 ## Layout
 
-Desktop (MUI md, 900px and up) is a two-column grid at full viewport height: a 400px slate rail spanning both rows on the left, and on the right the map filling the remaining height above an auto-height white strip. The rail scrolls on its own; its sections share 24px horizontal and 20px vertical padding with a 1px rail rule between them. The strip holds the train graph (190px tall, plot margins 56/20/30/26) beside a 300px readout column, with Play and the slider aligned to the plot's left margin so the slider spans exactly the plotted hours.
+Desktop (MUI md, 900px and up) is a two-column grid at full viewport height: a 400px slate rail spanning both rows on the left, and on the right the map filling the remaining height above an auto-height white strip. The rail scrolls on its own; its sections share 24px horizontal and 20px vertical padding with a 1px rail rule between them. The strip holds the train graph (190px tall, plot margins 56/20/30/26) beside a 300px readout column, with Play and the slider aligned to the plot's left margin so the slider spans exactly the plotted hours. The strip sizes itself with container queries, not the viewport: the readout sits beside the graph when the strip is 760px or wider and below it otherwise, with its route rows in three columns between 440px and 759px.
 
-Mobile stacks in reading order: rail (header, form, decision, timetable), map at 62vh, the train graph strip with its readout below it, then the checkpoint table on a slate section at the bottom. The checkpoint table moves out of the rail on mobile rather than being hidden.
+Mobile stacks in reading order: rail (header, form or trip summary, decision, timetable), map at 62vh, the train graph strip with its readout below it, then the checkpoint table on a slate section at the bottom. The checkpoint table moves out of the rail on mobile rather than being hidden. Checkpoint details never float on mobile: a checkpoint tapped on the map opens a details panel across the bottom of the map (it takes the legend's place while open), and a row tapped in the checkpoint table opens the same details inline under that row.
 
 Spacing is MUI's 8px unit, used in half steps: 4px gaps between swatch and word, 6px table cell padding, 8px row padding, 12px form gaps, 16px and 24px section padding. Density is deliberate: tables are compact and ruled, not padded into cards.
 
@@ -249,6 +249,7 @@ Plain and decisive.
 - **Primary:** route blue fill, white 15px/600 label, 8px vertical padding, full width at the foot of the form; no elevation.
 - **Hover / Focus:** fill deepens to route-blue-deep; keyboard focus shows the 2px outline at 2px offset.
 - **Disabled / busy:** rail-rule fill with rail-soft text; label reads "Planning…".
+- **Secondary:** "Edit trip" is a small outlined button in rail accent blue beside the trip summary; "Cancel edits" is a full-width text button under the form when editing.
 - **Icon buttons:** swap and close use secondary text colour; Play is a slate-ink square with a white glyph, hovering to a lighter slate.
 
 ### Segmented toggle
@@ -258,6 +259,15 @@ Plain and decisive.
 - **Style:** small outlined MUI fields on the rail: rail-raised fill, rail-field-stroke outline, 3px corners, floating label.
 - **Focus:** outline shifts to rail accent blue.
 - **Error:** MUI error colour with a plain-sentence helper; the departure field otherwise shows a readout of the parsed time and zone as its helper.
+
+### Trip summary
+Once a plan is showing, the form collapses to two lines: "Dallas, TX to Denver, CO" in 600 weight, then departure, load and interval in 13px rail soft ("every 25 mi" is the interval the server actually used, which can be wider than the one asked for). "Edit trip" reopens the form with the same values.
+
+### Status and warnings
+- **Idle:** a rail-soft note explaining what a plan contains.
+- **Loading:** "Planning routes…" at title size over a 3px square-ended progress bar on a rail-rule track, and a note. After 6 seconds the note says the free host may be waking, so a cold start reads as expected, not broken.
+- **Error:** "Couldn't plan this trip" with the API's message as a warn-amber note with the warning icon, announced as an alert.
+- **Warnings:** under the recommendation's reason, one warn-amber note per plan warning (fewer than three routes, an unrated route, a widened interval).
 
 ### Route chip
 A 22px square, 2px corners, white 700 13px route letter; idle-slate when unselected, route blue when selected. The same letter appears as the map route tag (white square, 1.5px outline) and the truck marker (circle), so A, B and C are one identity across views.
@@ -279,7 +289,7 @@ A time–distance chart: hours 0–48 across, miles up. Hour gridlines every hou
 Beside the graph: the clock, zone and offset, then one ruled row per route with its chip, "Mile N of M", a small risk badge and wind and snow in the figure font. Each row selects its route.
 
 ### Checkpoint popup
-White, 3px corners, 12–14px padding, popup lift. Heading "Route A · mile 300", arrival with hour offset, risk badge, a sentence naming what set the level, a definition list of wind, gusts, rain and snow, and the forecast hour used.
+White, 3px corners, 12–14px padding, popup lift. Heading "Route A · mile 300", arrival with hour offset, risk badge, a sentence naming what set the level, a definition list of wind, gusts, rain and snow, and the forecast hour used. On mobile the same content sits in a bordered panel across the bottom of the map (12px side insets, 1px hairline border, no shadow) or inline under its row in the checkpoint table.
 
 ## Do's and Don'ts
 
