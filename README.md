@@ -6,8 +6,7 @@ A dispatcher enters a trip. Headwind finds three truck routes, works out when th
 
 - **App:** https://headwind-1.vercel.app
 - **API health check:** https://spotter-truck-routing-qiv3.onrender.com/api/health/
-- **Walkthrough:** Loom link (to be added)
-
+- **Walkthrough:** https://www.loom.com/share/b299839ef25944359df79d48ff9ceba6
 > **Cold start:** the API runs on Render's free tier, which sleeps after 15 minutes without traffic. The first plan after a quiet spell can take up to a minute while it wakes, and the app says so after 6 seconds. After that, a short trip takes about 2 seconds and a coast-to-coast trip 10–20 seconds.
 
 ## What it does
